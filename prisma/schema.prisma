@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Domain {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String      @unique
+  codePrefix  String      @unique
+  description String      @default("")
+  color       String      @default("emerald")
+  targetCount Int         @default(90)
+  challenges  Challenge[]
+  createdAt   DateTime    @default(now())
+}
+
+model Challenge {
+  id              String             @id @default(auto()) @map("_id") @db.ObjectId
+  code            String             @unique
+  title           String
+  domainId        String             @db.ObjectId
+  domain          Domain             @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  authorName      String
+  authorContact   String             @default("")
+  difficulty      String             @default("MEDIUM")
+  points          Int                @default(100)
+  status          String             @default("DRAFT")
+  description     String             @default("")
+  flag            String
+  flagFormat      String             @default("xploitx{...}")
+  solutionNotes   String             @default("")
+  commonPitfalls  String             @default("")
+  allowedHints    String             @default("")
+  infraHost       String             @default("")
+  infraPort       Int?
+  containerName   String             @default("")
+  externalFileUrl String             @default("")
+  tags            String             @default("")
+  files           ChallengeFile[]
+  clarifications  ClarificationLog[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([domainId])
+  @@index([status])
+  @@index([difficulty])
+}
+
+model ChallengeFile {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId String    @db.ObjectId
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  fileName    String
+  mimeType    String
+  category    String    @default("PARTICIPANT")
+  sizeBytes   Int
+  data        Bytes
+  createdAt   DateTime  @default(now())
+
+  @@index([challengeId])
+}
+
+model ClarificationLog {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId    String    @db.ObjectId
+  challenge      Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  question       String
+  officialAnswer String
+  answeredBy     String
+  isPublicFaq    Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  @@index([challengeId])
+}
