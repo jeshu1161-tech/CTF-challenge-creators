@@ -22,25 +22,14 @@ export default function EditChallengePage({
           const c = d.challenge;
           setInitial({
             id: c.id,
-            code: c.code,
             title: c.title,
             domainId: c.domainId,
-            authorName: c.authorName,
-            authorContact: c.authorContact,
             difficulty: c.difficulty,
-            points: c.points,
-            status: c.status,
-            description: c.description,
             flag: c.flag,
-            flagFormat: c.flagFormat,
-            solutionNotes: c.solutionNotes,
-            commonPitfalls: c.commonPitfalls,
-            allowedHints: c.allowedHints,
-            infraHost: c.infraHost,
-            infraPort: c.infraPort ? String(c.infraPort) : "",
-            containerName: c.containerName,
-            externalFileUrl: c.externalFileUrl,
-            tags: c.tags,
+            decoyFlags: Array.isArray(c.decoyFlags) ? c.decoyFlags : [],
+            deploymentType: c.deploymentType === "DOCKER" ? "DOCKER" : "STATIC",
+            dockerDetails: c.dockerDetails || "",
+            solutionNotes: c.solutionNotes || "",
           });
         }
       })
@@ -67,7 +56,7 @@ export default function EditChallengePage({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-zinc-100">
-          Edit {initial.code} — {initial.title}
+          Edit {initial.title}
         </h1>
       </div>
       <ChallengeForm mode="edit" initialValues={initial} />

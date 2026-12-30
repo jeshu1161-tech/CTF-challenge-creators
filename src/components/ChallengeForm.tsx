@@ -2,9 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, Loader2, ArrowLeft } from "lucide-react";
+import {
+  Save,
+  Loader2,
+  ArrowLeft,
+  Plus,
+  Trash2,
+  FolderUp,
+  FileUp,
+  X,
+} from "lucide-react";
 import Link from "next/link";
-import { DIFFICULTIES, STATUSES } from "@/lib/constants";
+import { DIFFICULTIES } from "@/lib/constants";
+import { formatBytes } from "@/lib/utils";
 
 interface DomainOption {
   id: string;
@@ -15,25 +25,14 @@ interface DomainOption {
 
 export interface ChallengeFormValues {
   id?: string;
-  code: string;
   title: string;
   domainId: string;
-  authorName: string;
-  authorContact: string;
   difficulty: string;
-  points: number;
-  status: string;
-  description: string;
   flag: string;
-  flagFormat: string;
+  decoyFlags: string[];
+  deploymentType: "STATIC" | "DOCKER";
+  dockerDetails: string;
   solutionNotes: string;
-  commonPitfalls: string;
-  allowedHints: string;
-  infraHost: string;
-  infraPort: string;
-  containerName: string;
-  externalFileUrl: string;
-  tags: string;
 }
 
 interface ChallengeFormProps {
@@ -45,29 +44,33 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
   const router = useRouter();
   const [domains, setDomains] = useState<DomainOption[]>([]);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [form, setForm] = useState<ChallengeFormValues>({
-    code: initialValues?.code ?? "",
-    title: initialValues?.title ?? "",
-    domainId: initialValues?.domainId ?? "",
-    authorName: initialValues?.authorName ?? "",
-    authorContact: initialValues?.authorContact ?? "",
-    difficulty: initialValues?.difficulty ?? "MEDIUM",
-    points: initialValues?.points ?? 100,
-    status: initialValues?.status ?? "DRAFT",
-    description: initialValues?.description ?? "",
-    flag: initialValues?.flag ?? "",
-    flagFormat: initialValues?.flagFormat ?? "xploitx{...}",
-    solutionNotes: initialValues?.solutionNotes ?? "",
-    commonPitfalls: initialValues?.commonPitfalls ?? "",
-    allowedHints: initialValues?.allowedHints ?? "",
-    infraHost: initialValues?.infraHost ?? "",
-    infraPort: initialValues?.infraPort ?? "",
-    containerName: initialValues?.containerName ?? "",
-    externalFileUrl: initialValues?.externalFileUrl ?? "",
-    tags: initialValues?.tags ?? "",
-  });
+  const [title, setTitle] = useState(initialValues?.title ?? "");
+  const [difficulty, setDifficulty] = useState(
+    initialValues?.difficulty &&
+      ["MEDIUM", "HARD", "INSANE"].includes(initialValues.difficulty)
+      ? initialValues.difficulty
+      : "MEDIUM"
+  );
+  const [domainId, setDomainId] = useState(initialValues?.domainId ?? "");
+  const [flag, setFlag] = useState(initialValues?.flag ?? "");
+  const [decoyFlags, setDecoyFlags] = useState<string[]>(
+    initialValues?.decoyFlags && initialValues.decoyFlags.length > 0
+      ? initialValues.decoyFlags
+      : [""]
+  );
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [deploymentType, setDeploymentType] = useState<"STATIC" | "DOCKER">(
+    initialValues?.deploymentType === "DOCKER" ? "DOCKER" : "STATIC"
+  );
+  const [dockerDetails, setDockerDetails] = useState(
+    initialValues?.dockerDetails ?? ""
+  );
+  const [solutionNotes, setSolutionNotes] = useState(
+    initialValues?.solutionNotes ?? ""
+  );
 
   useEffect(() => {
     fetch("/api/domains")
@@ -75,21 +78,44 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
       .then((d) => {
         const list: DomainOption[] = d.domains || [];
         setDomains(list);
-        if (!form.domainId && list.length > 0) {
-          setForm((prev) => ({ ...prev, domainId: list[0].id }));
+        if (!domainId && list.length > 0) {
+          setDomainId(list[0].id);
         }
       })
       .catch(() => {});
-  }, [form.domainId]);
+  }, [domainId]);
 
-  const update = (field: keyof ChallengeFormValues, value: string | number) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const addDecoyFlag = () => {
+    setDecoyFlags((prev) => [...prev, ""]);
+  };
+
+  const updateDecoyFlag = (index: number, value: string) => {
+    setDecoyFlags((prev) => prev.map((item, i) => (i === index ? value : item)));
+  };
+
+  const removeDecoyFlag = (index: number) => {
+    setDecoyFlags((prev) =>
+      prev.length <= 1 ? [""] : prev.filter((_, i) => i !== index)
+    );
+  };
+
+  const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    setSelectedFiles((prev) => [...prev, ...incoming]);
+    e.target.value = "";
+  };
+
+  const removeSelectedFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    setUploadProgress(null);
 
     try {
       const endpoint =
@@ -98,13 +124,20 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
           : `/api/challenges/${initialValues?.id}`;
       const method = mode === "create" ? "POST" : "PATCH";
 
+      const cleanDecoys = decoyFlags.map((f) => f.trim()).filter(Boolean);
+
       const res = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
-          infraPort: form.infraPort ? Number(form.infraPort) : null,
-          points: Number(form.points) || 100,
+          title,
+          difficulty,
+          domainId,
+          flag,
+          decoyFlags: cleanDecoys,
+          deploymentType,
+          dockerDetails: deploymentType === "DOCKER" ? dockerDetails : "",
+          solutionNotes,
         }),
       });
 
@@ -113,16 +146,52 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
         throw new Error(data.error || "Failed to save challenge");
       }
 
-      router.push(`/challenges/${data.challenge.id}`);
+      const challengeId = data.challenge.id;
+
+      // Upload selected participant folder/files one by one
+      if (selectedFiles.length > 0) {
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const f = selectedFiles[i];
+          const displayName =
+            (f as File & { webkitRelativePath?: string }).webkitRelativePath ||
+            f.name;
+          setUploadProgress(
+            `Uploading file ${i + 1} of ${selectedFiles.length}: ${displayName}`
+          );
+
+          const formData = new FormData();
+          formData.append("file", f, displayName);
+          formData.append("category", "PARTICIPANT");
+
+          const uploadRes = await fetch(
+            `/api/challenges/${challengeId}/files`,
+            {
+              method: "POST",
+              body: formData,
+            }
+          );
+          if (!uploadRes.ok) {
+            const errData = await uploadRes.json().catch(() => ({}));
+            throw new Error(
+              `Saved challenge, but failed to upload "${displayName}": ${
+                errData.error || "Upload error"
+              }`
+            );
+          }
+        }
+      }
+
+      router.push(`/challenges/${challengeId}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save challenge");
       setSaving(false);
+      setUploadProgress(null);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
       <div className="flex items-center justify-between">
         <Link
           href={
@@ -138,16 +207,22 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Save className="h-4 w-4" />
           )}
-          {mode === "create" ? "Create Challenge" : "Save Changes"}
+          {mode === "create" ? "Upload Challenge" : "Save Changes"}
         </button>
       </div>
+
+      {uploadProgress && (
+        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-300">
+          {uploadProgress}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -155,21 +230,49 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
         </div>
       )}
 
-      {/* Basic Info */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-zinc-100">
-          1. Challenge Identity &amp; Metadata
-        </h2>
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-5">
+        {/* 1. Challenge Name */}
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+            Challenge Name *
+          </label>
+          <input
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Cookie Monster's Vault"
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* 2. Challenge Type & 3. Challenge Domain */}
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Domain *
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+              Challenge Type *
             </label>
             <select
               required
-              value={form.domainId}
-              onChange={(e) => update("domainId", e.target.value)}
+              value={difficulty}
+              onChange={(e) => setDifficulty(e.target.value)}
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+            >
+              {DIFFICULTIES.map((diff) => (
+                <option key={diff} value={diff}>
+                  {diff.charAt(0) + diff.slice(1).toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+              Challenge Domain *
+            </label>
+            <select
+              required
+              value={domainId}
+              onChange={(e) => setDomainId(e.target.value)}
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
             >
               {domains.map((d) => (
@@ -179,267 +282,175 @@ export function ChallengeForm({ mode, initialValues }: ChallengeFormProps) {
               ))}
             </select>
           </div>
+        </div>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Challenge Code (leave blank to auto-generate)
+        {/* 4. Real Flag */}
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">
+            Real Flag *
+          </label>
+          <input
+            required
+            value={flag}
+            onChange={(e) => setFlag(e.target.value)}
+            placeholder="xploitx{real_flag_here}"
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-emerald-300 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
+
+        {/* 5. Decoy Flags (Multiple) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-amber-300">
+              Decoy Flags (Multiple)
             </label>
-            <input
-              value={form.code}
-              onChange={(e) => update("code", e.target.value)}
-              placeholder="e.g. WEB-042"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
+            <button
+              type="button"
+              onClick={addDecoyFlag}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Decoy Flag
+            </button>
           </div>
 
+          <div className="space-y-2">
+            {decoyFlags.map((decoy, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <input
+                  value={decoy}
+                  onChange={(e) => updateDecoyFlag(idx, e.target.value)}
+                  placeholder={`xploitx{decoy_flag_${idx + 1}}`}
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-amber-200 placeholder-zinc-600 focus:border-amber-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeDecoyFlag(idx)}
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-zinc-400 hover:border-red-500/40 hover:text-red-400"
+                  title="Remove decoy flag"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 6. Participants Files Folder Upload */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            Participants Files / Folder Upload
+          </label>
+          <p className="text-xs text-zinc-500">
+            Select an entire folder or individual files (max 4 MB per file).
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors">
+              <FolderUp className="h-4 w-4 text-emerald-400" />
+              Select Folder
+              <input
+                type="file"
+                multiple
+                webkitdirectory=""
+                onChange={handleFilesSelected}
+                className="hidden"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors">
+              <FileUp className="h-4 w-4 text-sky-400" />
+              Select Files
+              <input
+                type="file"
+                multiple
+                onChange={handleFilesSelected}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {selectedFiles.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 divide-y divide-zinc-800/60">
+              {selectedFiles.map((f, idx) => {
+                const relPath =
+                  (f as File & { webkitRelativePath?: string })
+                    .webkitRelativePath || f.name;
+                return (
+                  <div
+                    key={`${relPath}-${idx}`}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <span className="truncate font-mono text-zinc-300">
+                      {relPath}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-zinc-500">
+                        {formatBytes(f.size)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeSelectedFile(idx)}
+                        className="text-zinc-500 hover:text-red-400"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 7. Static vs Docker Challenge + Docker Details */}
+        <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Status
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+              Deployment Type *
             </label>
             <select
-              value={form.status}
-              onChange={(e) => update("status", e.target.value)}
+              value={deploymentType}
+              onChange={(e) =>
+                setDeploymentType(
+                  e.target.value === "DOCKER" ? "DOCKER" : "STATIC"
+                )
+              }
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
             >
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s.replace("_", " ")}
-                </option>
-              ))}
+              <option value="STATIC">Static Challenge</option>
+              <option value="DOCKER">Docker Challenge</option>
             </select>
           </div>
 
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Challenge Title *
-            </label>
-            <input
-              required
-              value={form.title}
-              onChange={(e) => update("title", e.target.value)}
-              placeholder="e.g. Cookie Monster's Vault"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+          {deploymentType === "DOCKER" && (
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1">
-                Difficulty
+              <label className="block text-xs font-semibold uppercase tracking-wider text-sky-300 mb-1.5">
+                Docker Details
               </label>
-              <select
-                value={form.difficulty}
-                onChange={(e) => update("difficulty", e.target.value)}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
-              >
-                {DIFFICULTIES.map((diff) => (
-                  <option key={diff} value={diff}>
-                    {diff}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1">
-                Points
-              </label>
-              <input
-                type="number"
-                value={form.points}
-                onChange={(e) => update("points", Number(e.target.value))}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              <textarea
+                rows={3}
+                value={dockerDetails}
+                onChange={(e) => setDockerDetails(e.target.value)}
+                placeholder="Docker image / container name, exposed port, host URL, or docker-compose / run instructions..."
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Author Name *
-            </label>
-            <input
-              required
-              value={form.authorName}
-              onChange={(e) => update("authorName", e.target.value)}
-              placeholder="e.g. Jeshu"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Author Contact (Discord / Handle)
-            </label>
-            <input
-              value={form.authorContact}
-              onChange={(e) => update("authorContact", e.target.value)}
-              placeholder="e.g. @jeshu"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Tags (comma-separated)
-            </label>
-            <input
-              value={form.tags}
-              onChange={(e) => update("tags", e.target.value)}
-              placeholder="e.g. jwt, sqli, docker"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Flag & Prompt */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-zinc-100">
-          2. Flag &amp; Participant Prompt
-        </h2>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Flag *
-            </label>
-            <input
-              required
-              value={form.flag}
-              onChange={(e) => update("flag", e.target.value)}
-              placeholder="xploitx{example_flag_here}"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-emerald-300 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Flag Format
-            </label>
-            <input
-              value={form.flagFormat}
-              onChange={(e) => update("flagFormat", e.target.value)}
-              placeholder="xploitx{...}"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
+          )}
         </div>
 
+        {/* 8. Challenge Solving Workflow (Small) */}
         <div>
-          <label className="block text-xs font-medium text-zinc-400 mb-1">
-            Participant Description (Markdown)
+          <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+            Challenge Solving Workflow (Small)
           </label>
           <textarea
-            rows={4}
-            value={form.description}
-            onChange={(e) => update("description", e.target.value)}
-            placeholder="Describe the challenge scenario as participants will see it..."
+            rows={3}
+            value={solutionNotes}
+            onChange={(e) => setSolutionNotes(e.target.value)}
+            placeholder="Short step-by-step solving workflow for tech members to clarify participant doubts..."
             className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
-      </div>
-
-      {/* Live CTF Support & Doubt Notes */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-zinc-100">
-          3. Internal Support &amp; Doubt-Clarification Notes
-        </h2>
-        <p className="text-xs text-zinc-400">
-          Help fellow tech members clarify participant doubts even if you are
-          offline.
-        </p>
-
-        <div>
-          <label className="block text-xs font-medium text-zinc-400 mb-1">
-            Expected Solution / Walkthrough
-          </label>
-          <textarea
-            rows={4}
-            value={form.solutionNotes}
-            onChange={(e) => update("solutionNotes", e.target.value)}
-            placeholder="Step-by-step solve path, key payloads, or script usage..."
-            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-          />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Common Participant Pitfalls
-            </label>
-            <textarea
-              rows={3}
-              value={form.commonPitfalls}
-              onChange={(e) => update("commonPitfalls", e.target.value)}
-              placeholder="e.g. Needs trailing newline, Python 3.11+, etc."
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Allowed Hints (Safe to Share)
-            </label>
-            <textarea
-              rows={3}
-              value={form.allowedHints}
-              onChange={(e) => update("allowedHints", e.target.value)}
-              placeholder="Pre-approved hints tech members can give when participants are stuck..."
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Infrastructure */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-zinc-100">
-          4. Deployment &amp; External File Link
-        </h2>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Host / URL / IP
-            </label>
-            <input
-              value={form.infraHost}
-              onChange={(e) => update("infraHost", e.target.value)}
-              placeholder="e.g. web042.xploitx.ctf"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Port
-            </label>
-            <input
-              type="number"
-              value={form.infraPort}
-              onChange={(e) => update("infraPort", e.target.value)}
-              placeholder="e.g. 9001"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              Docker Container Name
-            </label>
-            <input
-              value={form.containerName}
-              onChange={(e) => update("containerName", e.target.value)}
-              placeholder="e.g. xploitx-web-042"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1">
-              External File URL (for &gt;4MB files)
-            </label>
-            <input
-              value={form.externalFileUrl}
-              onChange={(e) => update("externalFileUrl", e.target.value)}
-              placeholder="https://drive.google.com/..."
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
         </div>
       </div>
     </form>

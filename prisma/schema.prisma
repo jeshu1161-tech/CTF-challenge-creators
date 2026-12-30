@@ -25,14 +25,17 @@ model Challenge {
   title           String
   domainId        String             @db.ObjectId
   domain          Domain             @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  authorName      String
+  authorName      String             @default("Tech Team")
   authorContact   String             @default("")
   difficulty      String             @default("MEDIUM")
   points          Int                @default(100)
   status          String             @default("DRAFT")
   description     String             @default("")
   flag            String
+  decoyFlags      String[]           @default([])
   flagFormat      String             @default("xploitx{...}")
+  deploymentType  String             @default("STATIC")
+  dockerDetails   String             @default("")
   solutionNotes   String             @default("")
   commonPitfalls  String             @default("")
   allowedHints    String             @default("")

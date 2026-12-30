@@ -66,7 +66,10 @@ export async function PATCH(
       "status",
       "description",
       "flag",
+      "decoyFlags",
       "flagFormat",
+      "deploymentType",
+      "dockerDetails",
       "solutionNotes",
       "commonPitfalls",
       "allowedHints",
@@ -88,6 +91,13 @@ export async function PATCH(
               : Number(body.infraPort);
         } else if (key === "code") {
           updateData.code = String(body.code).trim().toUpperCase();
+        } else if (key === "decoyFlags") {
+          updateData.decoyFlags = Array.isArray(body.decoyFlags)
+            ? body.decoyFlags.map((f: unknown) => String(f).trim()).filter(Boolean)
+            : [];
+        } else if (key === "deploymentType") {
+          updateData.deploymentType =
+            body.deploymentType === "DOCKER" ? "DOCKER" : "STATIC";
         } else {
           updateData[key] = body[key];
         }

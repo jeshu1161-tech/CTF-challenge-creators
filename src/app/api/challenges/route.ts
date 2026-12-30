@@ -86,14 +86,17 @@ export async function POST(req: NextRequest) {
       code,
       title,
       domainId,
-      authorName,
+      authorName = "Tech Team",
       authorContact = "",
       difficulty = "MEDIUM",
       points = 100,
       status = "DRAFT",
       description = "",
       flag,
+      decoyFlags = [],
       flagFormat = "xploitx{...}",
+      deploymentType = "STATIC",
+      dockerDetails = "",
       solutionNotes = "",
       commonPitfalls = "",
       allowedHints = "",
@@ -104,9 +107,9 @@ export async function POST(req: NextRequest) {
       tags = "",
     } = body;
 
-    if (!title || !domainId || !authorName || !flag) {
+    if (!title || !domainId || !flag) {
       return NextResponse.json(
-        { error: "title, domainId, authorName, and flag are required" },
+        { error: "Challenge Name, Domain, and Real Flag are required" },
         { status: 400 }
       );
     }
@@ -126,19 +129,26 @@ export async function POST(req: NextRequest) {
         ? Number(infraPort)
         : null;
 
+    const cleanDecoys = Array.isArray(decoyFlags)
+      ? decoyFlags.map((f) => String(f).trim()).filter(Boolean)
+      : [];
+
     const challenge = await prisma.challenge.create({
       data: {
         code: finalCode,
         title: String(title).trim(),
         domainId: domain.id,
-        authorName: String(authorName).trim(),
+        authorName: String(authorName || "Tech Team").trim(),
         authorContact: String(authorContact).trim(),
         difficulty,
         points: Number(points) || 100,
         status,
         description,
         flag: String(flag).trim(),
+        decoyFlags: cleanDecoys,
         flagFormat: String(flagFormat || "xploitx{...}").trim(),
+        deploymentType: deploymentType === "DOCKER" ? "DOCKER" : "STATIC",
+        dockerDetails: String(dockerDetails || "").trim(),
         solutionNotes,
         commonPitfalls,
         allowedHints,

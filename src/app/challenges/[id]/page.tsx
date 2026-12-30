@@ -58,7 +58,10 @@ interface ChallengeDetail {
   status: string;
   description: string;
   flag: string;
+  decoyFlags: string[];
   flagFormat: string;
+  deploymentType: string;
+  dockerDetails: string;
   solutionNotes: string;
   commonPitfalls: string;
   allowedHints: string;
@@ -345,7 +348,7 @@ export default function ChallengeSupportPage({
         <div className="mt-5 flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-zinc-950 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-              Official Flag (Format: {challenge.flagFormat || "xploitx{...}"})
+              Real Flag (Format: {challenge.flagFormat || "xploitx{...}"})
             </div>
             <div className="mt-1 font-mono text-sm text-zinc-100 break-all">
               {showFlag ? (
@@ -356,6 +359,29 @@ export default function ChallengeSupportPage({
                 </span>
               )}
             </div>
+            {challenge.decoyFlags && challenge.decoyFlags.length > 0 && (
+              <div className="mt-3 border-t border-zinc-800/80 pt-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                  Decoy Flags ({challenge.decoyFlags.length})
+                </div>
+                <div className="mt-1 space-y-1">
+                  {challenge.decoyFlags.map((df, i) => (
+                    <div
+                      key={i}
+                      className="font-mono text-xs text-amber-200/90 break-all"
+                    >
+                      {showFlag ? (
+                        df
+                      ) : (
+                        <span className="select-none blur-sm text-zinc-600">
+                          xploitx&#123;decoy_flag_hidden&#125;
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -546,9 +572,26 @@ export default function ChallengeSupportPage({
         {/* Right Column: Infra & Attachments */}
         <div className="space-y-6">
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
-              Infrastructure Details
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
+                Deployment &amp; Docker
+              </h2>
+              <span
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-bold uppercase",
+                  challenge.deploymentType === "DOCKER"
+                    ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                    : "border-zinc-700 bg-zinc-800 text-zinc-300"
+                )}
+              >
+                {challenge.deploymentType === "DOCKER" ? "Docker" : "Static"}
+              </span>
+            </div>
+            {challenge.deploymentType === "DOCKER" && challenge.dockerDetails && (
+              <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-sky-200">
+                {challenge.dockerDetails}
+              </pre>
+            )}
             <div className="space-y-2 text-sm">
               <div className="flex justify-between gap-2 border-b border-zinc-800/80 pb-2">
                 <span className="text-zinc-400">Host / URL</span>
